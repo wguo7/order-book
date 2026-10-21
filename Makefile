@@ -24,10 +24,12 @@ build:
 test: build/tests
 	./build/tests
 
-# AddressSanitizer + UBSan, then ThreadSanitizer.
+# AddressSanitizer + UBSan, then ThreadSanitizer. On Linux, TSan needs address
+# randomization off (newer kernels randomize more than it can map).
+NOASLR   := $(if $(filter Linux,$(shell uname)),setarch $(shell uname -m) -R)
 sanitize: | build
 	$(CXX) $(SAN) tests/order_book_test.cpp -o build/tests_asan $(GTEST) && ./build/tests_asan
-	$(CXX) $(TSAN) tests/order_book_test.cpp -o build/tests_tsan $(GTEST) && ./build/tests_tsan
+	$(CXX) $(TSAN) tests/order_book_test.cpp -o build/tests_tsan $(GTEST) && $(NOASLR) ./build/tests_tsan
 
 bench: build/bench_book build/bench_pipeline
 	./build/bench_book
