@@ -1,0 +1,8 @@
+build/
+results/raw/
+NOW.md
+CLAUDE.md
+AGENTS.md
+DECISIONS.md
+.claude/
+.DS_Store
