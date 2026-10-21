@@ -9,6 +9,8 @@
 // in the numbers instead of being hidden (no coordinated omission).
 
 #include <atomic>
+#include <cstring>
+#include <mutex>
 #include <thread>
 
 #include "common.h"
@@ -23,11 +25,30 @@ struct Out {
     std::uint32_t trades;
 };
 
-static ob::SpscRing<In, 1 << 16> in_ring;
-static ob::SpscRing<Out, 1 << 16> out_ring;
+// Baseline for comparison: the same ring with a mutex around every push and
+// pop, as a locked queue would be.
+template <typename T, std::size_t Capacity>
+class MutexRing {
+public:
+    bool try_push(const T& v) {
+        std::lock_guard<std::mutex> g(mu_);
+        return ring_.try_push(v);
+    }
+    bool try_pop(T& v) {
+        std::lock_guard<std::mutex> g(mu_);
+        return ring_.try_pop(v);
+    }
 
+private:
+    std::mutex mu_;
+    ob::SpscRing<T, Capacity> ring_;
+};
+
+template <template <typename, std::size_t> class Q>
 static void run(const std::vector<bench::Msg>& flow, double rate, double tick_ns, ob::Price lo, ob::Price hi,
                 bool own_consumer) {
+    static Q<In, 1 << 16> in_ring;
+    static Q<Out, 1 << 16> out_ring;
     const std::size_t n = flow.size();
     std::vector<std::uint64_t> lat(n);
     ob::OrderBook book(lo, hi, 1 << 22);
@@ -90,13 +111,15 @@ static void run(const std::vector<bench::Msg>& flow, double rate, double tick_ns
 
 int main(int argc, char** argv) {
     const std::size_t n = argc > 1 ? std::stoull(argv[1]) : 5'000'000;
+    const bool locked = argc > 2 && std::strcmp(argv[2], "mutex") == 0;
+    auto go = locked ? run<MutexRing> : run<ob::SpscRing>;
     const ob::Price lo = 0, hi = 1 << 16;
     const double tick_ns = bench::ns_per_tick();
     auto flow = bench::make_flow(n, 7, lo, hi);
-    std::printf("end-to-end latency, gateway -> ring -> matching engine -> ring -> consumer (timer tick %.1f ns)\n",
-                tick_ns);
+    std::printf("end-to-end latency, gateway -> %s -> matching engine -> %s -> consumer (timer tick %.1f ns)\n",
+                locked ? "mutex queue" : "lock-free ring", locked ? "mutex queue" : "lock-free ring", tick_ns);
     for (bool own_consumer : {false, true}) {
-        for (double rate : {100e3, 1e6, 5e6}) run(flow, rate, tick_ns, lo, hi, own_consumer);
-        run(flow, 0, tick_ns, lo, hi, own_consumer);
+        for (double rate : {100e3, 1e6, 5e6}) go(flow, rate, tick_ns, lo, hi, own_consumer);
+        go(flow, 0, tick_ns, lo, hi, own_consumer);
     }
 }
