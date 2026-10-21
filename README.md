@@ -5,18 +5,19 @@ A price-time priority limit order book and matching engine in C++20, header-only
 ## Run it
 
 ```sh
-make test                              # unit, differential, no-allocation and two-thread ring tests
+make test                              # GoogleTest suite: unit, differential, no-allocation and ring tests
 make sanitize                          # the same tests under AddressSanitizer + UBSan, then ThreadSanitizer
+make replay                            # replay a recorded NASDAQ ITCH feed (downloads 849 MB once), gate on p99
 make bench                             # engine benchmark, then the pipeline benchmark with lock-free rings
 ./build/bench_pipeline 5000000 mutex   # the pipeline with mutex-guarded queues instead, for comparison
 python3 scripts/summarize_pipeline.py  # per-configuration summary of every saved pipeline run
 ```
 
-The Makefile builds with `clang++ -std=c++20 -O3 -march=native`. It has only been built with Apple clang so far.
+The Makefile builds with `-std=c++20 -O3 -march=native` and needs GoogleTest (`brew install googletest`, or `libgtest-dev` on Ubuntu). It builds warning-free with `-Werror` under Apple clang 21, GCC 13 and clang 18.
 
 ## Results
 
-Measured on 2026-10-20 on an Apple M6 Mac mini running macOS 27 with Apple clang 21. `sysctl` reports 2 performance cores and 4 efficiency cores. The machine was running other work at the same time, with a load average of about 5. Every run is saved in `results/`, and `results/pipeline_summary.txt` is the output of the summary script.
+Measured on 2026-10-20 on an Apple M6 Mac mini running macOS 27 with Apple clang 21. `sysctl` reports 12 cores in three tiers: 2 of the fastest kind (named "Super"), 4 performance and 6 efficiency. The machine was running other work at the same time, with a load average of about 5. Every run is saved in `results/`, and `results/pipeline_summary.txt` is the output of the summary script.
 
 The order flow is synthetic: 50% limit orders priced around a drifting mid (about one in eight cross the spread), 40% cancels of orders still resting, and 10% small market orders. Prices span 65,536 ticks, and orders priced outside the band are clamped to its edge.
 
@@ -43,7 +44,7 @@ Latency here is end to end, from the time each order was scheduled to be sent (e
 | 3 | 1M/s | 0.25 to 0.29 | 1.12, 0.58, 1.21, 12, 0.58, 1.83 | 6.2 to 78 |
 | 3 | 5M/s | 0.25 | 1.71, 0.79, 0.88, 1238, 1.25, 4.58 | 7.0 to 3,213 |
 
-p99 was under 5 µs in 31 of the 36 measurements. The five misses were 5.17, 5.46, 5.54 and 12 µs, and one 3-thread run at 5M/s that stalled badly enough to push its p99 to 1.2 ms. Past p99 the tail is long: p99.9 is 6 to 162 µs in most runs. My guess at the cause is the operating system, though I have not measured it. Every pipeline thread spins, macOS has no way to pin a thread to a core, this machine has only two performance cores, and it was busy. The threads ask for the highest scheduling class (`QOS_CLASS_USER_INTERACTIVE`), which steers them toward performance cores but does not reserve one. The p50 stayed at 0.25 to 0.29 µs in every run while p99 ranged from 0.54 µs to 1.2 ms. A Linux run with pinned, isolated cores would settle the question.
+p99 was under 5 µs in 31 of the 36 measurements. The five misses were 5.17, 5.46, 5.54 and 12 µs, and one 3-thread run at 5M/s that stalled badly enough to push its p99 to 1.2 ms. Past p99 the tail is long: p99.9 is 6 to 162 µs in most runs. My guess at the cause is the operating system, though I have not measured it. Every pipeline thread spins, macOS has no way to pin a thread to a core, only two of the twelve cores are of the fastest kind, and the machine was busy. The threads ask for the highest scheduling class (`QOS_CLASS_USER_INTERACTIVE`), which steers them toward the faster cores but does not reserve one. The p50 stayed at 0.25 to 0.29 µs in every run while p99 ranged from 0.54 µs to 1.2 ms. A Linux run with pinned, isolated cores would settle the question.
 
 At saturation, the gateway sends as fast as the ring accepts: 15.1 to 22.7 million messages/s with 2 threads, 11.0 to 12.4 million with 3. The latencies at saturation are queueing time and are left out of the table.
 
@@ -62,6 +63,32 @@ The baseline wraps the same ring in a `std::mutex`, locked on every push and pop
 
 With the mutex, saturation throughput drops to 4.2 to 4.4 million messages/s with 2 threads and 0.2 million with 3, where three spinning threads fight over two locks.
 
+### Replay of a recorded NASDAQ feed
+
+`scripts/fetch_itch.sh` downloads NASDAQ's public ITCH 5.0 sample file for its PSX exchange on 2018-12-28 (848,675,534 bytes compressed, 63,002,689 messages, from emi.nasdaq.com/ITCH). `tools/itch_extract.cpp` pulls out one symbol's order events. For SPY, the most active symbol in the file, that is 1,405,768 adds, executions, partial cancels, deletes and replaces. The feed file is not in the repository, and the download page states no license terms.
+
+`bench/bench_replay.cpp` replays those events through the book and checks it stays consistent with the exchange. Every execution, cancel and replace must find its order (0 unknown references), and no add may cross the book, since the exchange already matched it (0 crossing adds). The book must also be empty at the close. All three hold. Per message on the Mac, p99 is 83 to 125 ns (two or three timer ticks), and in 64-message blocks p99 is 25 to 31 ns per message. The book holds at most 117 resting orders for SPY on this venue, so the replay is a small book.
+
+### Linux
+
+The same benchmarks ran in a Linux VM on the same Mac (Ubuntu kernel 6.8 under colima, 6 virtual CPUs, GCC 13), where the pipeline threads can be pinned to cores (`pthread_setaffinity_np`). Output is in `results/linux/`.
+
+| Measurement | Result |
+|---|---|
+| Engine throughput, one thread | 28.7 million messages/s |
+| Engine, 64-message blocks | p50 28 ns, p99 54 ns, p99.99 2.1 µs per message |
+| Pipeline p99, 3 pinned threads, 100K to 5M messages/s, 3 runs each | 0.60 to 1.35 µs in all 9 measurements |
+| Pipeline p99, 2 threads, same rates | under 5 µs in 7 of 9; the misses were 5.58 µs and 100 µs |
+| Mutex baseline p99, 2 threads | 2.8 to 9.8 ms |
+
+With pinned threads the pipeline's p99 stayed between 0.60 and 1.35 µs in every 3-thread run, which supports the guess above that the macOS tail comes from scheduling. The VM still shares the host's cores, so this is not an isolated-core measurement. The mutex baseline fares much worse in the VM than on macOS. With 3 threads it nearly livelocks, most likely because two spinning threads keep retaking the lock and starve the third, though I have not traced it. The gap there therefore reflects how poor a polled mutex is, more than how good the ring is.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` builds and runs the GoogleTest suite with GCC and with clang (`-Werror`), runs it under both sanitizers, then runs `scripts/latency_gate.sh`. The gate builds the replay benchmark from the base commit and from the change, replays the feed with each on the same runner, and fails the job if the change's p99 (median over 7 replays, in 64-message blocks) is more than 1.5 times the base's. Comparing against the base commit on the same machine avoids storing a baseline from different hardware. On unchanged code the ratio stayed between 1.03 and 1.21 on the Mac. A deliberately slowed engine, 20 ns added to each add, failed the gate at 1.69 times on the Mac and 3.23 times on Linux.
+
+The workflow has been run step for step in an Ubuntu 24.04 container (`results/linux/ci_rehearsal.txt`) but not yet on GitHub's runners.
+
 ## Design
 
 Prices are integer ticks in a fixed band set at construction. Each tick has a level holding a FIFO queue of resting orders, an intrusive doubly linked list of pool indexes. Orders live in a pool allocated once up front. Each node is exactly 64 bytes and 64-byte aligned (a `static_assert` checks the size), so one order never straddles a cache line, whether lines are 64 bytes (most x86 chips) or 128 (Apple silicon).
@@ -76,9 +103,9 @@ The SPSC ring (`include/ob/spsc_ring.h`) has a power-of-two capacity. The produc
 
 ## Testing
 
-The differential test runs 20 seeds of 200,000 random operations against a reference book built from `std::map` and `std::deque`. After every operation it compares each trade (maker, taker, price, quantity) and the best bid and ask. Every 1,000 operations it compares both sides of the book order by order. Prices cluster in a narrow band so that orders cross often. In total that is 4 million operations and about 2.4 million trades compared.
+The differential test runs 20 seeds of 200,000 random operations (adds, cancels, partial reductions and market orders) against a reference book built from `std::map` and `std::deque`. After every operation it compares each trade (maker, taker, price, quantity) and the best bid and ask. Every 1,000 operations it compares both sides of the book order by order. Prices cluster in a narrow band so that orders cross often. In total that is 4 million operations and about 2.4 million trades compared.
 
-The no-allocation test replaces global `operator new` with a counting version and runs 1 million random adds, cancels and market orders on a constructed book. It requires the count to stay at zero. The ring test pushes 5 million sequence numbers from one thread and checks that the other thread receives them in order. All tests also pass under AddressSanitizer with UBSan and under ThreadSanitizer.
+The no-allocation test replaces global `operator new` with a counting version and runs 1 million random adds, cancels, reductions and market orders on a constructed book. It requires the count to stay at zero. The ring tests push 5 million sequence numbers from one thread and check that the other thread receives them in order, and check the full and empty cases. The suite is GoogleTest, 29 tests in all, counting each differential seed as one. All pass under AddressSanitizer with UBSan and under ThreadSanitizer, except the allocation count, which is skipped there because the sanitizers bring their own allocator.
 
 ## Benchmark method
 

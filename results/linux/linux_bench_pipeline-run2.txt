@@ -1,0 +1,9 @@
+end-to-end latency, gateway -> lock-free ring -> matching engine -> lock-free ring -> consumer (timer tick 1.0 ns)
+2 thr, 100K msgs/s offered         n=4950000  p50 393 ns  p90 846  p99 99976  p99.9 833204  p99.99 4173393  max 7408367 ns
+2 thr, 1000K msgs/s offered        n=4950000  p50 291 ns  p90 437  p99 701  p99.9 29560  p99.99 1315358  max 1741810 ns
+2 thr, 5000K msgs/s offered        n=4950000  p50 322 ns  p90 427  p99 1160  p99.9 9047  p99.99 71476  max 162101 ns
+2 thr, max (20.8M msgs/s)          n=4950000  p50 3172168 ns  p90 5549045  p99 5958212  p99.9 6427462  p99.99 6569962  max 8596671 ns
+3 thr, 100K msgs/s offered         n=4950000  p50 381 ns  p90 578  p99 1349  p99.9 29053  p99.99 2586894  max 6627519 ns
+3 thr, 1000K msgs/s offered        n=4950000  p50 301 ns  p90 397  p99 596  p99.9 6252  p99.99 128477  max 454393 ns
+3 thr, 5000K msgs/s offered        n=4950000  p50 282 ns  p90 370  p99 734  p99.9 9258  p99.99 83783  max 106516 ns
+3 thr, max (20.8M msgs/s)          n=4950000  p50 2789543 ns  p90 4824044  p99 5269044  p99.9 5302794  p99.99 5307169  max 5307836 ns

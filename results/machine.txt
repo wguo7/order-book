@@ -1,3 +1,9 @@
 Apple M6
 27.0.1
 Apple clang version 21.0.0 (clang-2100.3.34.2)
+hw.perflevel0.name: Super
+hw.perflevel0.physicalcpu: 2
+hw.perflevel1.name: Performance
+hw.perflevel1.physicalcpu: 4
+hw.perflevel2.name: Efficiency
+hw.perflevel2.physicalcpu: 6

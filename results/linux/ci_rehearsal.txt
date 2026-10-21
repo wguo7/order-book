@@ -1,0 +1,24 @@
+debconf: delaying package configuration, since apt-utils is not installed
+== g++: g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+[  PASSED  ] 29 tests.
+[  PASSED  ] 28 tests. 
+== clang++: Ubuntu clang version 18.1.3 (1ubuntu1)
+[  PASSED  ] 29 tests.
+[  PASSED  ] 28 tests. 
+== latency gate, g++, base 1472afc vs HEAD
+       32 ns and up:    639999  45.527%
+       64 ns and up:    418716  29.786%
+      128 ns and up:     49884   3.549%
+      256 ns and up:      2172   0.155%
+      512 ns and up:        53   0.004%
+     1024 ns and up:        74   0.005%
+     2048 ns and up:        37   0.003%
+     4096 ns and up:        45   0.003%
+     8192 ns and up:         7   0.000%
+    16384 ns and up:         4   0.000%
+vs baseline: block p99 22.1 ns vs 25.4 (x0.87, limit x1.50); per-message p99 166 ns vs 167
+PASS
+== latency gate with a deliberately slower engine (20 ns per add)
+vs baseline: block p99 82.0 ns vs 25.4 (x3.23, limit x1.50); per-message p99 209 ns vs 167
+FAIL: p99 latency regression
+done
