@@ -261,8 +261,12 @@ TEST_P(Differential, MatchesReferenceBook) {
         }
         ASSERT_EQ(b.has_bid(), !ref.bids.empty());
         ASSERT_EQ(b.has_ask(), !ref.asks.empty());
-        if (b.has_bid()) ASSERT_EQ(b.best_bid(), ref.bids.begin()->first);
-        if (b.has_ask()) ASSERT_EQ(b.best_ask(), ref.asks.begin()->first);
+        if (b.has_bid()) {
+            ASSERT_EQ(b.best_bid(), ref.bids.begin()->first);
+        }
+        if (b.has_ask()) {
+            ASSERT_EQ(b.best_ask(), ref.asks.begin()->first);
+        }
         if (i % 1000 == 0 || i == ops - 1) {
             // Full book comparison, both sides, in priority order.
             std::vector<std::tuple<OrderId, Price, Qty>> got, exp;
