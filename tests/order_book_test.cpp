@@ -25,7 +25,16 @@ using namespace ob;
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wmismatched-new-delete"
 #endif
+// Sanitizers bring their own allocator, so the count is off under them.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define OB_SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define OB_SANITIZED 1
+#endif
+#endif
 static std::atomic<long> allocations{0};
+#ifndef OB_SANITIZED
 void* operator new(std::size_t n) {
     ++allocations;
     if (void* p = std::malloc(n ? n : 1)) return p;
@@ -33,6 +42,7 @@ void* operator new(std::size_t n) {
 }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+#endif
 
 struct Recorder {
     std::vector<Trade> trades;
@@ -285,6 +295,9 @@ INSTANTIATE_TEST_SUITE_P(Seeds, Differential, ::testing::Range(1, 21));
 
 // After construction, adds, matches, reduces and cancels must not touch the heap.
 TEST(OrderBook, NoAllocationOnOrderPath) {
+#ifdef OB_SANITIZED
+    GTEST_SKIP() << "allocation counting is off under sanitizers";
+#endif
     struct Null {
         void on_trade(const Trade&) {}
         void on_cancel(OrderId, Qty) {}
