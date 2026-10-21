@@ -20,6 +20,11 @@
 using namespace ob;
 
 // Counts heap allocations so a test can check the order path makes none.
+// GCC flags malloc/free inside replaced global operators as mismatched once
+// they are inlined into library code; the pairing here is correct.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
 static std::atomic<long> allocations{0};
 void* operator new(std::size_t n) {
     ++allocations;
