@@ -13,6 +13,9 @@
 #if defined(__APPLE__)
 #include <mach/mach_time.h>
 #include <pthread/qos.h>
+#elif defined(__linux__)
+#include <pthread.h>
+#include <sched.h>
 #endif
 
 #include "ob/order_book.h"
@@ -37,11 +40,19 @@ inline std::uint64_t ticks() {
 inline double ns_per_tick() { return 1.0; }
 #endif
 
-// Ask macOS to keep this thread on a performance core (there is no hard
-// affinity API on macOS).
-inline void prefer_performance_core() {
+// On Linux, pin this thread to one CPU. macOS has no affinity API, so there
+// the thread only asks for the highest scheduling class, which steers it
+// toward the fastest cores.
+inline void prefer_performance_core([[maybe_unused]] int linux_cpu = -1) {
 #if defined(__APPLE__)
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#elif defined(__linux__)
+    if (linux_cpu >= 0) {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        CPU_SET(linux_cpu, &set);
+        pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    }
 #endif
 }
 

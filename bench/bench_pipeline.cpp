@@ -2,7 +2,7 @@
 // matching thread applies them and pushes a result into a second ring, and a
 // consumer records end-to-end latency. The consumer is either its own thread
 // (3 threads) or the gateway itself, polling for results between sends (2
-// threads, which fits machines with only two performance cores).
+// threads).
 //
 // Latency is measured from each order's scheduled send time, not from when
 // the gateway actually got to it, so a stall anywhere in the pipeline shows up
@@ -54,7 +54,7 @@ static void run(const std::vector<bench::Msg>& flow, double rate, double tick_ns
     ob::OrderBook book(lo, hi, 1 << 22);
 
     std::thread engine([&] {
-        bench::prefer_performance_core();
+        bench::prefer_performance_core(2);
         bench::Counts c;
         In in;
         for (std::size_t done = 0; done < n;) {
@@ -75,7 +75,7 @@ static void run(const std::vector<bench::Msg>& flow, double rate, double tick_ns
     std::thread sink;
     if (own_consumer) {
         sink = std::thread([&] {
-            bench::prefer_performance_core();
+            bench::prefer_performance_core(3);
             while (received < n) drain();
         });
     }
@@ -83,7 +83,7 @@ static void run(const std::vector<bench::Msg>& flow, double rate, double tick_ns
         if (!own_consumer) drain();
     };
 
-    bench::prefer_performance_core();
+    bench::prefer_performance_core(1);
     const double interval = rate > 0 ? 1e9 / rate / tick_ns : 0;  // ticks between sends
     std::uint64_t start = bench::ticks() + 1000;
     while (bench::ticks() < start) {
