@@ -1,4 +1,4 @@
-CXX      ?= clang++
+CXX      = clang++
 CXXFLAGS ?= -std=c++20 -O3 -march=native -Wall -Wextra -Wpedantic -Iinclude
 SAN      := -std=c++20 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude
 TSAN     := -std=c++20 -O1 -g -fsanitize=thread -Iinclude

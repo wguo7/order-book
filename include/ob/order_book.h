@@ -183,6 +183,7 @@ private:
         std::uint32_t prev = kNil, next = kNil;
         Side side;
     };
+    static_assert(sizeof(Node) == 64, "one order per 64 bytes");
 
     struct Level {
         std::uint32_t head = kNil, tail = kNil;

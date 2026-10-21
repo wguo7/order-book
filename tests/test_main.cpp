@@ -1,9 +1,11 @@
 // Tests: hand-written cases, a differential test against a simple reference
 // book on millions of random operations, and a two-thread ring buffer test.
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <new>
 #include <map>
 #include <random>
 #include <thread>
@@ -14,6 +16,16 @@
 #include "ob/spsc_ring.h"
 
 using namespace ob;
+
+// Counts heap allocations so a test can check the order path makes none.
+static std::atomic<long> allocations{0};
+void* operator new(std::size_t n) {
+    ++allocations;
+    if (void* p = std::malloc(n ? n : 1)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
 static int failures = 0;
 #define CHECK(cond)                                                          \
@@ -193,6 +205,9 @@ static void test_differential(std::uint64_t seed, int ops) {
                 return;
             }
         }
+        CHECK(b.has_bid() == !ref.bids.empty() && b.has_ask() == !ref.asks.empty());
+        if (b.has_bid()) CHECK(b.best_bid() == ref.bids.begin()->first);
+        if (b.has_ask()) CHECK(b.best_ask() == ref.asks.begin()->first);
         if (i % 1000 == 0 || i == ops - 1) {
             // Full book comparison, both sides, in priority order.
             std::vector<std::tuple<OrderId, Price, Qty>> got, want;
@@ -205,11 +220,34 @@ static void test_differential(std::uint64_t seed, int ops) {
                 ++failures;
                 return;
             }
-            CHECK(b.has_bid() == !ref.bids.empty());
-            if (b.has_bid()) CHECK(b.best_bid() == ref.bids.begin()->first);
-            if (b.has_ask()) CHECK(b.best_ask() == ref.asks.begin()->first);
         }
     }
+}
+
+// After construction, adds, matches and cancels must not touch the heap.
+static void test_no_allocation() {
+    struct Null {
+        void on_trade(const Trade&) {}
+        void on_cancel(OrderId, Qty) {}
+        void on_reject(OrderId, Reject) {}
+    } sink;
+    OrderBook b(0, 1023, 1 << 16);
+    std::mt19937_64 rng(3);
+    std::vector<OrderId> ids;
+    ids.reserve(1'000'000);
+    long before = allocations.load();
+    for (OrderId id = 1; id <= 1'000'000; ++id) {
+        unsigned r = static_cast<unsigned>(rng() % 10);
+        Side s = rng() & 1 ? Side::Buy : Side::Sell;
+        if (r < 5) {
+            if (b.add_limit(id, s, 500 + static_cast<Price>(rng() % 41) - 20, 1 + rng() % 20, sink)) ids.push_back(id);
+        } else if (r < 9 && !ids.empty()) {
+            b.cancel(ids[rng() % ids.size()], sink);  // may already be filled; then it rejects
+        } else {
+            b.add_market(id, s, 1 + rng() % 30, sink);
+        }
+    }
+    CHECK(allocations.load() == before);
 }
 
 static void test_ring_two_threads() {
@@ -238,11 +276,12 @@ int main() {
     test_rejects();
     const int seeds = 20, ops = 200'000;
     for (int s = 1; s <= seeds; ++s) test_differential(static_cast<std::uint64_t>(s), ops);
+    test_no_allocation();
     test_ring_two_threads();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
     }
-    std::printf("ok: unit cases, %d x %d random ops vs reference book, 5M items through the ring\n", seeds, ops);
+    std::printf("ok: unit cases, %d x %d random ops vs reference book, 1M ops with no allocation, 5M items through the ring\n", seeds, ops);
     return 0;
 }
