@@ -147,6 +147,29 @@ public:
         return true;
     }
 
+    // Takes qty off a resting order without changing its place in the queue
+    // (a partial cancel, or a fill reported by an outside venue). The order is
+    // removed when nothing is left. Returns false if the id is unknown.
+    bool reduce(OrderId id, Qty qty) {
+        std::uint32_t slot = ids_.find(id);
+        if (slot == IdMap::kNone) return false;
+        Node& n = pool_[slot];
+        if (qty >= n.qty) {
+            unlink(slot);
+            release(slot);
+        } else {
+            n.qty -= qty;
+            levels_[index(n.price)].total -= qty;
+        }
+        return true;
+    }
+
+    // Quantity still resting for an order, or 0 if it is not in the book.
+    Qty resting_qty(OrderId id) const {
+        std::uint32_t slot = ids_.find(id);
+        return slot == IdMap::kNone ? 0 : pool_[slot].qty;
+    }
+
     // Best prices, or nullopt-like sentinels when a side is empty.
     bool has_bid() const { return best_[0] != kNoLevel; }
     bool has_ask() const { return best_[1] != kNoLevel; }
