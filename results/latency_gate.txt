@@ -1,0 +1,9 @@
+# Terminal output of the 2026-10-20 gate runs, copied into the repository on 2026-12-23. It was not saved to a file at the time.
+# Each run is compared with the saved baseline in results/replay_baseline.txt. The last run has the engine slowed by 20 ns per add.
+vs baseline: block p99 30.6 ns vs 25.4 (x1.21, limit x1.50); per-message p99 125 ns vs 83
+vs baseline: block p99 27.3 ns vs 25.4 (x1.08, limit x1.50); per-message p99 125 ns vs 83
+vs baseline: block p99 26.7 ns vs 25.4 (x1.05, limit x1.50); per-message p99 83 ns vs 83
+vs baseline: block p99 26.0 ns vs 25.4 (x1.03, limit x1.50); per-message p99 83 ns vs 83
+vs baseline: block p99 26.7 ns vs 25.4 (x1.05, limit x1.50); per-message p99 83 ns vs 83
+vs baseline: block p99 43.0 ns vs 25.4 (x1.69, limit x1.50); per-message p99 125 ns vs 83
+FAIL: p99 latency regression

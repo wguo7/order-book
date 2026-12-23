@@ -1,0 +1,8 @@
+generating 10000000 messages...
+throughput: 35.6 M msgs/s (28.1 ns/msg); 3936228 trades, 2990605 cancels, 0 rejects, 37587 resting at end
+timer resolution: 41.7 ns per tick; one timer read costs 4.5 ns (checksum 0)
+all messages                       n=10000000  p50 42 ns  p90 125  p99 208  p99.9 333  p99.99 11792  max 303667 ns
+limit (add, may match)             n=5839853  p50 42 ns  p90 83  p99 167  p99.9 292  p99.99 11083  max 138333 ns
+market                             n=1169542  p50 0 ns  p90 42  p99 125  p99.9 250  p99.99 5917  max 51583 ns
+cancel                             n=2990605  p50 42 ns  p90 125  p99 250  p99.9 375  p99.99 14667  max 303667 ns
+64-message blocks, ns per message  n=156250  p50 33 ns  p90 43  p99 202  p99.9 932  p99.99 4382  max 53842 ns

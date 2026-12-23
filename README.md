@@ -17,23 +17,37 @@ The Makefile builds with `-std=c++20 -O3 -march=native` and needs GoogleTest (`b
 
 ## Results
 
-Measured on 2026-10-20 on an Apple M6 Mac mini running macOS 27 with Apple clang 21. `sysctl` reports 12 cores in three tiers: 2 of the fastest kind (named "Super"), 4 performance and 6 efficiency. The machine was running other work at the same time, with a load average of about 5. Every run is saved in `results/`, and `results/pipeline_summary.txt` is the output of the summary script.
+Measured on 2026-10-20 on an Apple M6 Mac mini running macOS 27 with Apple clang 21. `sysctl` reports 12 cores in three tiers: 2 of the fastest kind (named "Super"), 4 performance and 6 efficiency. The machine was running other work at the same time, with a load average of about 5. Runs in a Linux VM on the same machine followed that evening, and the macOS runs were repeated on 2026-12-23 with virtual machines and other jobs running (load average 4 to 9). Each table or paragraph below names its date and setup. October output is in `results/`, with `results/pipeline_summary.txt` as the output of the summary script, and December output is in `results/rerun-2026-12-23/`.
 
 The order flow is synthetic: 50% limit orders priced around a drifting mid (about one in eight cross the spread), 40% cancels of orders still resting, and 10% small market orders. Prices span 65,536 ticks, and orders priced outside the band are clamped to its edge.
 
 ### Matching engine, one thread, 10 million messages
 
-| Measurement | Result |
-|---|---|
-| Throughput, untimed loop over pre-generated messages | 36.0 million messages/s, 27.8 ns per message |
-| Latency per message, timed one at a time | p50 42 ns, p99 167 ns, p99.9 292 ns, p99.99 583 ns |
-| Mean per message in each block of 64 messages | p50 23 ns, p99 41 ns, p99.9 176 ns, p99.99 363 ns, max 432 ns |
+| Measurement | 2026-10-20, load average about 5 | 2026-12-23, virtual machines and other jobs running |
+|---|---|---|
+| Throughput, untimed loop over pre-generated messages | 36.0 million messages/s, 27.8 ns per message | 35.6 million messages/s, 28.1 ns per message |
+| Latency per message, timed one at a time | p50 42 ns, p99 167 ns, p99.9 292 ns, p99.99 583 ns | p50 42 ns, p99 208 ns, p99.9 333 ns, p99.99 11.8 µs |
+| Mean per message in each block of 64 messages | p50 23 ns, p99 41 ns, p99.9 176 ns, p99.99 363 ns, max 432 ns | p50 33 ns, p99 202 ns, p99.9 932 ns, p99.99 4.4 µs, max 54 µs |
 
 The macOS timer (`mach_absolute_time`) ticks every 41.7 ns, and one read of it costs 3.8 ns. A single message takes less than a tick on average, so the one-at-a-time percentiles are mostly timer quantization. The 64-message blocks give a finer picture, but a block mean hides how the time is split within the block.
 
 ### Pipeline: gateway thread to matching engine to consumer
 
-Latency here is end to end, from the time each order was scheduled to be sent (evenly spaced at the offered rate) to the time the consumer reads the engine's result. With 3 threads the consumer is its own thread. With 2 threads the gateway is also the consumer, polling for results between sends, so its polling time is part of the latency. The table gives the p99 of each of 6 runs, in microseconds, with lock-free rings between the threads.
+Latency here is end to end, from the time each order was scheduled to be sent (evenly spaced at the offered rate) to the time the consumer reads the engine's result. With 3 threads the consumer is its own thread. With 2 threads the gateway is also the consumer, polling for results between sends, so its polling time is part of the latency. Each run offers 100K, 1M and 5M messages/s and gives one p99 for each rate. The rings between the threads are lock-free.
+
+| Setup | Date | p99 under 5 µs | Range of p99 |
+|---|---|---|---|
+| Linux VM, 3 threads, each pinned to a CPU, 3 runs | 2026-10-20 | 9 of 9 | 0.60 to 1.35 µs |
+| Linux VM, 2 threads, each pinned to a CPU, 3 runs | 2026-10-20 | 7 of 9 | 0.54 to 100 µs |
+| macOS, 2 and 3 threads, no pinning, load average about 5, 6 runs | 2026-10-20 | 31 of 36 | 0.54 µs to 1.2 ms |
+| macOS, 2 and 3 threads, no pinning, other virtual machines and jobs running, 8 runs | 2026-12-23 | 4 of 48 | 3.96 µs to 493 ms |
+| macOS, the same with fixed-priority threads (`SCHED_RR`), 3 runs | 2026-12-23 | 2 of 18 | 4.04 µs to 418 ms |
+
+The 3-thread Linux runs are the best controlled, because each thread keeps its own CPU. The VM still shares the host's cores, so they are not an isolated-core measurement. macOS has no way to pin a thread to a core, so its p99 depends on what else the machine is running, while the p50 barely moves: 0.25 to 0.29 µs in all 36 October measurements, and 0.25 to 0.38 µs in 47 of the 48 December ones (the other stalled, with a p50 of 67 ms).
+
+The likely cause of the macOS tail is the operating system's scheduler. Every pipeline thread spins, and only two of the twelve cores are of the fastest kind. The threads ask for the highest scheduling class (`QOS_CLASS_USER_INTERACTIVE`), which steers them toward the faster cores but does not reserve one. In the four December runs that also recorded system counters, the scheduler interrupted the threads 383,000 to 638,000 times in about two minutes. The one checked for paging had 5 page faults, so memory was not the cause there. The October runs did not record those counters, so I cannot show that the difference between the two dates is scheduling alone. Fixed priority was alternated with the original over three runs each and did not help.
+
+Each October macOS run, in microseconds:
 
 | Threads | Offered rate | p50 | p99, each run | p99.9 range |
 |---|---|---|---|---|
@@ -44,15 +58,13 @@ Latency here is end to end, from the time each order was scheduled to be sent (e
 | 3 | 1M/s | 0.25 to 0.29 | 1.12, 0.58, 1.21, 12, 0.58, 1.83 | 6.2 to 78 |
 | 3 | 5M/s | 0.25 | 1.71, 0.79, 0.88, 1238, 1.25, 4.58 | 7.0 to 3,213 |
 
-In these October runs p99 was under 5 µs in 31 of the 36 measurements. The five misses were 5.17, 5.46, 5.54 and 12 µs, and one 3-thread run at 5M/s that stalled badly enough to push its p99 to 1.2 ms. Past p99 the tail is long: p99.9 is 6 to 162 µs in most runs. The likely cause is the operating system. Every pipeline thread spins, macOS has no way to pin a thread to a core, only two of the twelve cores are of the fastest kind, and the machine was busy. The threads ask for the highest scheduling class (`QOS_CLASS_USER_INTERACTIVE`), which steers them toward the faster cores but does not reserve one. The p50 stayed at 0.25 to 0.29 µs in every run while p99 ranged from 0.54 µs to 1.2 ms.
+The five October misses were 5.17, 5.46, 5.54 and 12 µs, and one 3-thread run at 5M/s that stalled badly enough to reach 1.2 ms. Past p99 the tail is long: p99.9 is 6 to 162 µs in most runs. Every December run is listed the same way in `results/rerun-2026-12-23/pipeline_summary.txt`.
 
-The p99 on macOS depends heavily on what else the machine is running. Eight more runs of the same program on 2026-12-23, with virtual machines and other jobs active (load average 4 to 9), kept the p50 at 0.25 to 0.38 µs in 47 of 48 measurements, but p99 was under 5 µs in only 4 of the 48 and over 1 ms in 20. In the four runs that also recorded system counters, the scheduler interrupted the threads 383,000 to 638,000 times in about two minutes. The one checked for paging had 5 page faults, so memory was not the cause there. The October runs did not record those counters, so I cannot show that the difference between the two days is scheduling alone. Replacing the scheduling class with fixed-priority threads (`SCHED_RR`), alternated with the original over three runs, did not help: p99 was under 5 µs in 2 of 18 measurements. All of these runs are in `results/rerun-2026-12-23/`. Pinning the threads on Linux is what kept the tail short (see Linux below).
-
-At saturation, the gateway sends as fast as the ring accepts: 15.1 to 22.7 million messages/s with 2 threads, 11.0 to 12.4 million with 3. The latencies at saturation are queueing time and are left out of the table.
+At saturation in October, the gateway sends as fast as the ring accepts: 15.1 to 22.7 million messages/s with 2 threads, 11.0 to 12.4 million with 3. The latencies at saturation are queueing time and are left out of the table.
 
 ### Lock-free ring compared with a mutex
 
-The baseline wraps the same ring in a `std::mutex`, locked on every push and pop, with the same spinning threads. Because the consumer polls in a loop, it takes the lock millions of times a second even when the queue is empty, so the producer contends for the lock at every rate. That is what this baseline measures: a polled locked queue, the design the lock-free ring replaces. A queue that blocks on a condition variable would contend less but pay for a thread wakeup on each message. It ran 3 times, against 6 for the lock-free rings, to save machine time.
+The baseline wraps the same ring in a `std::mutex`, locked on every push and pop, with the same spinning threads. Because the consumer polls in a loop, it takes the lock millions of times a second even when the queue is empty, so the producer contends for the lock at every rate. That is what this baseline measures: a polled locked queue, the design the lock-free ring replaces. A queue that blocks on a condition variable would contend less but pay for a thread wakeup on each message. It ran 3 times, against 6 for the lock-free rings, to save machine time. Both sides of this table are from macOS on 2026-10-20.
 
 | Threads | Offered rate | Lock-free p99 (6 runs) | Mutex p99 (3 runs) |
 |---|---|---|---|
@@ -69,11 +81,11 @@ With the mutex, saturation throughput drops to 4.2 to 4.4 million messages/s wit
 
 `scripts/fetch_itch.sh` downloads NASDAQ's public ITCH 5.0 sample file for its PSX exchange on 2018-12-28 (848,675,534 bytes compressed, 63,002,689 messages, from emi.nasdaq.com/ITCH). `tools/itch_extract.cpp` pulls out one symbol's order events. For SPY, the most active symbol in the file, that is 1,405,768 adds, executions, partial cancels, deletes and replaces. The feed file is not in the repository, and the download page states no license terms.
 
-`bench/bench_replay.cpp` replays those events through the book and checks it stays consistent with the exchange. Every execution, cancel and replace must find its order (0 unknown references), and no add may cross the book, since the exchange already matched it (0 crossing adds). The book must also be empty at the close. All three hold. Per message on the Mac, p99 is 83 to 125 ns (two or three timer ticks), and in 64-message blocks p99 is 20 to 37 ns per message, over five runs on 2026-12-23 (`results/rerun-2026-12-23/replay.txt`). The book holds at most 117 resting orders for SPY on this venue, so the replay is a small book.
+`bench/bench_replay.cpp` replays those events through the book and checks it stays consistent with the exchange. Every execution, cancel and replace must find its order (0 unknown references), and no add may cross the book, since the exchange already matched it (0 crossing adds). The book must also be empty at the close. All three hold. Per message on the Mac, p99 is 83 to 125 ns (two or three timer ticks), and in 64-message blocks p99 is 25 to 31 ns per message in the October runs (`results/latency_gate.txt`) and 20 to 37 ns in five runs on 2026-12-23 (`results/rerun-2026-12-23/replay.txt`). The book holds at most 117 resting orders for SPY on this venue, so the replay is a small book.
 
 ### Linux
 
-The same benchmarks ran in a Linux VM on the same Mac (Ubuntu kernel 6.8 under colima, 6 virtual CPUs, GCC 13), where the pipeline threads can be pinned to cores (`pthread_setaffinity_np`). Output is in `results/linux/`.
+The same benchmarks ran on 2026-10-20 in a Linux VM on the same Mac (Ubuntu kernel 6.8 under colima, 6 virtual CPUs, GCC 13), where the pipeline threads can be pinned to cores (`pthread_setaffinity_np`). Output is in `results/linux/`.
 
 | Measurement | Result |
 |---|---|
@@ -83,13 +95,13 @@ The same benchmarks ran in a Linux VM on the same Mac (Ubuntu kernel 6.8 under c
 | Pipeline p99, 2 threads, same rates | under 5 µs in 7 of 9; the misses were 5.58 µs and 100 µs |
 | Mutex baseline p99, 2 threads | 2.8 to 9.8 ms |
 
-With pinned threads the pipeline's p99 stayed between 0.60 and 1.35 µs in every 3-thread run, which fits the explanation above that the macOS tail comes from scheduling. The VM still shares the host's cores, so this is not an isolated-core measurement. The mutex baseline fares much worse in the VM than on macOS. With 3 threads it nearly livelocks, most likely because two spinning threads keep retaking the lock and starve the third, though I have not traced it. The gap there therefore reflects how poor a polled mutex is, more than how good the ring is.
+The low 3-thread p99 with pinned threads fits the explanation above that the macOS tail comes from scheduling. The mutex baseline fares much worse in the VM than on macOS. With 3 threads it nearly livelocks, most likely because two spinning threads keep retaking the lock and starve the third, though I have not traced it. The gap there therefore reflects how poor a polled mutex is, more than how good the ring is.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` builds and runs the GoogleTest suite with GCC and with clang (`-Werror`), runs it under both sanitizers, then runs `scripts/latency_gate.sh`. The gate builds the replay benchmark from the base commit and from the change, replays the feed with each on the same runner, and fails the job if the change's p99 (median over 7 replays, in 64-message blocks) is more than 1.5 times the base's. Comparing against the base commit on the same machine avoids storing a baseline from different hardware. On unchanged code the ratio stayed between 0.74 and 1.13 over five runs on the Mac. A deliberately slowed engine, 20 ns added to each add, failed the gate at 1.97 times on the Mac (both in `results/rerun-2026-12-23/latency_gate.txt`) and 3.23 times on Linux.
+`.github/workflows/ci.yml` builds and runs the GoogleTest suite with GCC and with clang (`-Werror`), runs it under both sanitizers, then runs `scripts/latency_gate.sh`. The gate builds the replay benchmark from the base commit and from the change, replays the feed with each on the same runner, and fails the job if the change's p99 (median over 7 replays, in 64-message blocks) is more than 1.5 times the base's. Comparing against the base commit on the same machine avoids storing a baseline from different hardware. On unchanged code on the Mac the ratio stayed between 1.03 and 1.21 over five runs on 2026-10-20 and between 0.74 and 1.13 over five on 2026-12-23. A deliberately slowed engine, 20 ns added to each add, failed the gate on both dates, at 1.69 and 1.97 times, and at 3.23 times on Linux. The October Mac runs compared against a saved baseline, before the gate built the base commit itself. They were not saved to a file at the time, so `results/latency_gate.txt` is their terminal output, copied in on 2026-12-23. The December runs are in `results/rerun-2026-12-23/latency_gate.txt`.
 
-It runs on every push to main and every pull request. On GitHub's runner on 2026-10-23 the gate measured 48.7 ns per message at block p99 against 46.8 ns for the base commit (1.04x, limit 1.5x; [run](https://github.com/wguo7/order-book/actions/runs/39911480095)). An Ubuntu 24.04 container run of the same steps is in `results/linux/ci_rehearsal.txt`.
+It runs on every push to main and every pull request. On GitHub's runner on 2026-10-23 the gate measured 50.7 ns per message at block p99 against 53.2 ns for the base commit ([0.95x](https://github.com/wguo7/order-book/actions/runs/39911202390)), and in the next run 48.7 against 46.8 ([1.04x](https://github.com/wguo7/order-book/actions/runs/39911480095)); the limit is 1.5x. An Ubuntu 24.04 container run of the same steps is in `results/linux/ci_rehearsal.txt`.
 
 ## Design
 
