@@ -1,0 +1,14 @@
+unchanged code: base commit and this commit are both 76dde91
+vs baseline: block p99 20.8 ns vs 28.0 (x0.74, limit x1.50); per-message p99 83 ns vs 125
+PASS
+vs baseline: block p99 22.8 ns vs 20.8 (x1.09, limit x1.50); per-message p99 83 ns vs 83
+PASS
+vs baseline: block p99 28.0 ns vs 24.7 (x1.13, limit x1.50); per-message p99 125 ns vs 125
+PASS
+vs baseline: block p99 26.0 ns vs 23.4 (x1.11, limit x1.50); per-message p99 125 ns vs 125
+PASS
+vs baseline: block p99 25.4 ns vs 24.1 (x1.05, limit x1.50); per-message p99 125 ns vs 125
+PASS
+engine slowed by 20 ns per add (-DREPLAY_SLOWDOWN_NS=20)
+vs baseline: block p99 47.5 ns vs 24.1 (x1.97, limit x1.50); per-message p99 125 ns vs 125
+FAIL: p99 latency regression

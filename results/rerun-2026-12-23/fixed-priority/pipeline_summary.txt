@@ -1,0 +1,11 @@
+lock-free ring, 3 runs; microseconds, min to max across runs
+  threads  offered         p50           p99         p99.9   p99 of each run
+        2   100K/s   0.29-0.33   5.25-104321    941-405237   5.25, 104321, 57325
+        2  1000K/s   0.25-0.29      12-93688  18846-137694   12, 49439, 93688
+        2  5000K/s 0.25-279132   7.17-418472     59-425233   418472, 7.17, 9.42
+        3   100K/s   0.33-0.38      59-38269  18094-238918   59, 38269, 15586
+        3  1000K/s   0.29-0.33   4.04-113541    111-151271   4.04, 19581, 113541
+        3  5000K/s   0.25-0.25       4.67-21         23-60   4.67, 21, 9.25
+  2 threads, saturation throughput 14.7-19.0 M msgs/s
+  3 threads, saturation throughput 11.7-13.0 M msgs/s
+  threads  offered         p50           p99         p99.9   p99 of each run

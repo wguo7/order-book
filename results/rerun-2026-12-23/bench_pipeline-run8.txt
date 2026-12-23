@@ -1,0 +1,28 @@
+10:12  up 32 days, 17:34, 4 users, load averages: 9.03 8.44 7.13
+end-to-end latency, gateway -> lock-free ring -> matching engine -> lock-free ring -> consumer (timer tick 41.7 ns)
+2 thr, 100K msgs/s offered         n=4950000  p50 292 ns  p90 583  p99 56448958  p99.9 400435292  p99.99 444950833  max 449893958 ns
+2 thr, 1000K msgs/s offered        n=4950000  p50 250 ns  p90 417  p99 131542  p99.9 10439417  p99.99 12086875  max 12344292 ns
+2 thr, 5000K msgs/s offered        n=4950000  p50 250 ns  p90 22958  p99 26562125  p99.9 34748333  p99.99 35566292  max 35656458 ns
+2 thr, max (20.7M msgs/s)          n=4950000  p50 3188833 ns  p90 3932708  p99 4468583  p99.9 4575208  p99.99 4588708  max 4594125 ns
+3 thr, 100K msgs/s offered         n=4950000  p50 333 ns  p90 708  p99 23078542  p99.9 148443833  p99.99 186022500  max 188921625 ns
+3 thr, 1000K msgs/s offered        n=4950000  p50 292 ns  p90 583  p99 10651458  p99.9 48745583  p99.99 52548458  max 52933333 ns
+3 thr, 5000K msgs/s offered        n=4950000  p50 250 ns  p90 500  p99 53750  p99.9 1472542  p99.99 2317667  max 2411083 ns
+3 thr, max (11.4M msgs/s)          n=4950000  p50 5670542 ns  p90 6553667  p99 8407375  p99.9 10354500  p99.99 10403750  max 10407958 ns
+      113.84 real       271.22 user         2.09 sys
+           633782272  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              172939  page reclaims
+                   5  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+              629417  involuntary context switches
+       3733808044851  instructions retired
+       1116330457817  cycles elapsed
+           662864736  peak memory footprint

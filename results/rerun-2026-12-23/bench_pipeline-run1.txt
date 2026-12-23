@@ -1,0 +1,12 @@
+c++ -std=c++20 -O3 -march=native -Wall -Wextra -Wpedantic -Iinclude bench/bench_book.cpp -o build/bench_book -lpthread
+c++ -std=c++20 -O3 -march=native -Wall -Wextra -Wpedantic -Iinclude bench/bench_pipeline.cpp -o build/bench_pipeline -lpthread
+throughput: 35.6 M msgs/s (28.1 ns/msg); 3936228 trades, 2990605 cancels, 0 rejects, 37587 resting at end
+end-to-end latency, gateway -> lock-free ring -> matching engine -> lock-free ring -> consumer (timer tick 41.7 ns)
+2 thr, 100K msgs/s offered         n=4950000  p50 292 ns  p90 708  p99 115061708  p99.9 425057833  p99.99 469565833  max 474495250 ns
+2 thr, 1000K msgs/s offered        n=4950000  p50 250 ns  p90 417  p99 7889458  p99.9 29844875  p99.99 34248792  max 34738208 ns
+2 thr, 5000K msgs/s offered        n=4950000  p50 250 ns  p90 292  p99 4417  p99.9 26208  p99.99 87542  max 162708 ns
+2 thr, max (18.2M msgs/s)          n=4950000  p50 3511542 ns  p90 4837250  p99 6473583  p99.9 6690917  p99.99 6694125  max 6698333 ns
+3 thr, 100K msgs/s offered         n=4950000  p50 333 ns  p90 667  p99 45289292  p99.9 358219000  p99.99 382796750  max 387702750 ns
+3 thr, 1000K msgs/s offered        n=4950000  p50 250 ns  p90 458  p99 56333  p99.9 8948958  p99.99 11589250  max 12010667 ns
+3 thr, 5000K msgs/s offered        n=4950000  p50 250 ns  p90 333  p99 13667  p99.9 52375  p99.99 137167  max 188458 ns
+3 thr, max (12.8M msgs/s)          n=4950000  p50 5159333 ns  p90 5422292  p99 6419583  p99.9 6779167  p99.99 6791500  max 6792500 ns

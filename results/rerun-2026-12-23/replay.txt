@@ -1,0 +1,5 @@
+median p99 over 7 replays: per message 125 ns, 64-message blocks 22.1 ns per message
+median p99 over 7 replays: per message 83 ns, 64-message blocks 21.5 ns per message
+median p99 over 7 replays: per message 83 ns, 64-message blocks 20.2 ns per message
+median p99 over 7 replays: per message 83 ns, 64-message blocks 20.2 ns per message
+median p99 over 7 replays: per message 125 ns, 64-message blocks 37.1 ns per message

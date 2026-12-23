@@ -1,0 +1,27 @@
+end-to-end latency, gateway -> lock-free ring -> matching engine -> lock-free ring -> consumer (timer tick 41.7 ns)
+2 thr, 100K msgs/s offered         n=4950000  p50 292 ns  p90 542  p99 147418417  p99.9 498365458  p99.99 508168708  max 511018667 ns
+2 thr, 1000K msgs/s offered        n=4950000  p50 250 ns  p90 417  p99 9958  p99.9 7453208  p99.99 11767875  max 12250958 ns
+2 thr, 5000K msgs/s offered        n=4950000  p50 250 ns  p90 2750  p99 63917  p99.9 1076000  p99.99 1455417  max 1550875 ns
+2 thr, max (15.0M msgs/s)          n=4950000  p50 4498417 ns  p90 4750042  p99 5437000  p99.9 7587792  p99.99 7832500  max 7860917 ns
+3 thr, 100K msgs/s offered         n=4950000  p50 333 ns  p90 583  p99 50263500  p99.9 383594708  p99.99 424811750  max 429158125 ns
+3 thr, 1000K msgs/s offered        n=4950000  p50 292 ns  p90 417  p99 8250  p99.9 46833  p99.99 709375  max 1200458 ns
+3 thr, 5000K msgs/s offered        n=4950000  p50 250 ns  p90 333  p99 8333  p99.9 41667  p99.99 69083  max 148542 ns
+3 thr, max (12.5M msgs/s)          n=4950000  p50 5290958 ns  p90 5534500  p99 5852792  p99.9 6210583  p99.99 6229208  max 6234042 ns
+      113.88 real       274.97 user         1.71 sys
+           632209408  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              128910  page reclaims
+                   5  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              521952  involuntary context switches
+       3989957809206  instructions retired
+       1177755136059  cycles elapsed
+           661259104  peak memory footprint
