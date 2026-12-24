@@ -118,6 +118,33 @@ TEST(OrderBook, Rejects) {
     EXPECT_EQ(r.rejects[3].second, Reject::BookFull);
 }
 
+// The largest id marks an empty hash slot, so no order can have it. Looking it
+// up must miss, not match an empty slot and act on whatever order that slot
+// last pointed to.
+TEST(OrderBook, ReservedIdNeverMatchesAnOrder) {
+    constexpr OrderId reserved = IdMap::kEmpty;
+    OrderBook b(0, 10, 4);
+    Recorder r;
+    b.add_limit(7, Side::Buy, 5, 3, r);
+    b.add_limit(8, Side::Sell, 6, 2, r);
+    EXPECT_EQ(b.resting_qty(reserved), 0u);
+    EXPECT_FALSE(b.reduce(reserved, 1));
+    EXPECT_FALSE(b.cancel(reserved, r));
+    EXPECT_EQ(b.add_limit(reserved, Side::Buy, 5, 1, r), 0u);
+    EXPECT_TRUE(r.cancels.empty());
+    ASSERT_EQ(r.rejects.size(), 2u);
+    EXPECT_EQ(r.rejects[0].second, Reject::UnknownId);
+    EXPECT_EQ(b.resting_orders(), 2u);
+    EXPECT_EQ(b.resting_qty(7), 3u);
+    EXPECT_EQ(b.resting_qty(8), 2u);
+
+    IdMap m(4);
+    m.insert(1, 0);
+    m.erase(reserved);
+    EXPECT_EQ(m.find(1), 0u);
+    EXPECT_EQ(m.find(reserved), IdMap::kNone);
+}
+
 TEST(OrderBook, ReduceKeepsQueuePosition) {
     OrderBook b(90, 110, 64);
     Recorder r;
@@ -232,17 +259,27 @@ TEST_P(Differential, MatchesReferenceBook) {
     std::vector<Trade> want;
     std::mt19937_64 rng(seed);
     std::vector<OrderId> live;
-    OrderId next = 1;
+    // Odd seeds number orders 1, 2, 3, ...; even seeds scatter the ids over all
+    // 64 bits (multiplying by an odd constant maps distinct ids to distinct ids).
+    OrderId count = 0;
+    auto new_id = [&] { return seed % 2 ? ++count : ++count * 0xD1B54A32D192ED03ull; };
     for (int i = 0; i < ops; ++i) {
         r.clear();
         want.clear();
+        if (i % 100 == 0) {
+            // Ids the book does not hold: the reserved one and one never used.
+            const std::uint32_t before = b.resting_orders();
+            ASSERT_FALSE(b.cancel(IdMap::kEmpty, r));
+            ASSERT_FALSE(b.reduce((count + 1'000'000) * 0xD1B54A32D192ED03ull, 1));
+            ASSERT_EQ(b.resting_orders(), before);
+        }
         int kind = static_cast<int>(rng() % 100);
         if (kind < 50 || live.empty()) {
             Side s = rng() & 1 ? Side::Buy : Side::Sell;
             // Prices cluster near the middle so orders cross often.
             Price p = 1127 + static_cast<Price>(rng() % 21) - 10;
             Qty q = 1 + static_cast<Qty>(rng() % 50);
-            OrderId id = next++;
+            OrderId id = new_id();
             b.add_limit(id, s, p, q, r);
             ref.limit(id, s, p, q, want);
             if (ref.where.count(id)) live.push_back(id);
@@ -259,7 +296,7 @@ TEST_P(Differential, MatchesReferenceBook) {
         } else {
             Side s = rng() & 1 ? Side::Buy : Side::Sell;
             Qty q = 1 + static_cast<Qty>(rng() % 120);
-            OrderId id = next++;
+            OrderId id = new_id();
             b.add_market(id, s, q, r);
             ref.market(id, s, q, want);
         }

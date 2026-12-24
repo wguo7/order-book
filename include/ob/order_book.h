@@ -4,13 +4,14 @@
 // Layout:
 //  - Prices are integer ticks in a fixed band [min_price, max_price]; each
 //    tick has a Level holding a FIFO of resting orders (an intrusive doubly
-//    linked list of pool indexes), so add, cancel and fill are O(1).
+//    linked list of pool indexes), so queue operations are O(1).
 //  - Orders live in a pool allocated once at construction; nodes are 64-byte
 //    aligned so one order never straddles two cache lines. No allocation
 //    happens on the order path.
 //  - A bitmap with one bit per non-empty level finds the next best price with
 //    a count-trailing-zeros scan instead of walking empty ticks.
-//  - Order ids map to pool slots through an open-addressing hash table.
+//  - Order ids map to pool slots through an open-addressing hash table, at most
+//    half full. The largest 64-bit id is reserved to mark an empty slot.
 //
 // Events (trades, cancels, rejects) go to a caller-supplied sink, a template
 // parameter, so there are no virtual calls on the hot path.
@@ -64,16 +65,16 @@ public:
     // Returns the slot or kNone.
     std::uint32_t find(OrderId k) const {
         for (std::size_t i = hash(k);; i = (i + 1) & mask_) {
+            if (keys_[i] == kEmpty) return kNone;  // first, so looking up kEmpty itself misses
             if (keys_[i] == k) return vals_[i];
-            if (keys_[i] == kEmpty) return kNone;
         }
     }
 
     void erase(OrderId k) {
         std::size_t i = hash(k);
-        while (keys_[i] != k) {
+        for (;; i = (i + 1) & mask_) {
             if (keys_[i] == kEmpty) return;
-            i = (i + 1) & mask_;
+            if (keys_[i] == k) break;
         }
         // Shift later entries of the probe run back into the hole.
         for (std::size_t j = (i + 1) & mask_; keys_[j] != kEmpty; j = (j + 1) & mask_) {

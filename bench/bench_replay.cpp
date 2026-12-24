@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
     bench::prefer_performance_core(1);
     std::vector<std::uint64_t> lat, blocks;
     lat.reserve(recs.size());
-    std::uint64_t unknown = 0, crossed = 0, max_resting = 0, checksum = 0;
+    std::uint64_t unknown = 0, crossed = 0, max_resting = 0, at_close = 0;
     Sink sink;
     std::vector<double> p99_msg, p99_blk;
     for (int pass = 0; pass < 2 * repeat; ++pass) {  // pass 0: per-message timing; pass 1: 64-message blocks
@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
                 lat.push_back(bench::ticks() - a);
                 max_resting = std::max<std::uint64_t>(max_resting, book.resting_orders());
             }
-            checksum = book.resting_orders();
+            at_close = book.resting_orders();
             std::vector<std::uint64_t> tmp = lat;
             std::nth_element(tmp.begin(), tmp.begin() + static_cast<long>(tmp.size() * 99 / 100), tmp.end());
             p99_msg.push_back(static_cast<double>(tmp[tmp.size() * 99 / 100]) * tick_ns);
@@ -153,7 +153,7 @@ int main(int argc, char** argv) {
     std::printf("consistency: %llu unknown order references, %llu adds that crossed the book, %llu trades; "
                 "peak %llu resting orders, %llu at end\n",
                 (unsigned long long)unknown, (unsigned long long)crossed, (unsigned long long)sink.trades,
-                (unsigned long long)max_resting, (unsigned long long)checksum);
+                (unsigned long long)max_resting, (unsigned long long)at_close);
     std::printf("timer resolution %.1f ns; distributions below are from the last of %d replays\n", tick_ns, repeat);
     bench::report("per message", lat, tick_ns);
     bench::report("64-message blocks, ns per message", blocks, tick_ns / 64);
@@ -162,7 +162,7 @@ int main(int argc, char** argv) {
     std::printf("histogram, per message:\n");
     histogram(lat, tick_ns);
 
-    int rc = (unknown || crossed) ? 1 : 0;
+    int rc = (unknown || crossed || at_close) ? 1 : 0;
     if (rc) std::printf("FAIL: book diverged from the feed\n");
     if (write_baseline) {
         std::ofstream out(write_baseline);
